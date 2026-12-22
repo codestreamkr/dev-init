@@ -1,12 +1,12 @@
 [CmdletBinding()]
 param(
     [switch]$DryRun,
-    [switch]$NoUpgrade,
     [switch]$SkipAiInit
 )
 
 $ErrorActionPreference = "Stop"
 $script:AiInitRequired = $false
+$script:FailedSteps = @()
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RootDir = Resolve-Path (Join-Path $ScriptDir "..\..")
@@ -93,7 +93,9 @@ function Get-WingetPackages {
 function Test-WingetPackageInstalled {
     param(
         [Parameter(Mandatory = $true)]
-        [string]$PackageId
+        [string]$PackageId,
+
+        [switch]$Partial
     )
 
     $Winget = Get-WingetCommand
@@ -101,9 +103,9 @@ function Test-WingetPackageInstalled {
         "list",
         "--id",
         $PackageId,
-        "--exact",
         "--accept-source-agreements"
     )
+    if (-not $Partial) { $Arguments += "--exact" }
 
     Write-Host "Checking installed package: $PackageId"
     $Output = & $Winget @Arguments 2>&1
@@ -117,8 +119,38 @@ function Test-WingetPackageInstalled {
         throw "winget list failed with exit code ${ExitCode}: $PackageId"
     }
 
+    # Partial IDs may be truncated in the output, so rely on the winget filter.
+    if ($Partial) { return $true }
+
     $PackagePattern = "(^|\s)$([regex]::Escape($PackageId))(\s|$)"
     return [bool]($Output | Where-Object { $_ -match $PackagePattern })
+}
+
+function Get-PackageCommand {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$PackageId
+    )
+
+    # Commands that reveal installations made outside winget, such as npm.
+    switch ($PackageId) {
+        "GitHub.cli" { return "gh" }
+        "OpenJS.NodeJS.LTS" { return "node" }
+        "OpenAI.Codex" { return "codex" }
+    }
+}
+
+function Get-ToolboxAppId {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$PackageId
+    )
+
+    # winget lists IDEs installed by JetBrains Toolbox under these IDs, followed by a GUID.
+    switch ($PackageId) {
+        "JetBrains.IntelliJIDEA.Ultimate" { return "JetBrains Toolbox (IDEA-U)" }
+        "JetBrains.DataGrip" { return "JetBrains Toolbox (datagrip)" }
+    }
 }
 
 function Invoke-WingetInstall {
@@ -127,39 +159,37 @@ function Invoke-WingetInstall {
         [string]$PackageId
     )
 
+    $CommandName = Get-PackageCommand -PackageId $PackageId
+    $ToolboxAppId = Get-ToolboxAppId -PackageId $PackageId
+
     if ($DryRun) {
         Write-Host "[dry-run] winget list --id $PackageId --exact"
-        Write-Host "[dry-run] If missing: winget install --id $PackageId --exact --silent"
-        if (-not $NoUpgrade) {
-            Write-Host "[dry-run] If installed: winget upgrade --id $PackageId --exact --silent --include-unknown"
+        if ($CommandName) {
+            Write-Host "[dry-run] If not listed: check command $CommandName"
         }
+        if ($ToolboxAppId) {
+            Write-Host "[dry-run] If not listed: winget list --id `"$ToolboxAppId`""
+        }
+        Write-Host "[dry-run] If missing: winget install --id $PackageId --exact --silent"
         return [pscustomobject]@{ PackageId = $PackageId; Status = "DryRun"; ExitCode = 0 }
     }
 
-    $Operation = "install"
-    if (Test-WingetPackageInstalled -PackageId $PackageId) {
-        if ($NoUpgrade) {
-            Write-Host "Already installed; upgrades disabled: $PackageId"
-            return [pscustomobject]@{ PackageId = $PackageId; Status = "Skipped"; ExitCode = 0 }
-        }
-        $Operation = "upgrade"
+    if ((Test-WingetPackageInstalled -PackageId $PackageId) -or
+        ($CommandName -and (Test-CommandAvailable -Name $CommandName)) -or
+        ($ToolboxAppId -and (Test-WingetPackageInstalled -PackageId $ToolboxAppId -Partial))) {
+        Write-Host "Already installed: $PackageId"
+        return [pscustomobject]@{ PackageId = $PackageId; Status = "Skipped"; ExitCode = 0 }
     }
 
-    $Arguments = @(
-        $Operation, "--id", $PackageId, "--exact", "--silent",
+    $ExitCode = Invoke-WingetCommand -AllowFailure -Arguments @(
+        "install", "--id", $PackageId, "--exact", "--silent",
         "--accept-package-agreements", "--accept-source-agreements"
     )
-    if ($Operation -eq "upgrade") { $Arguments += "--include-unknown" }
-    $ExitCode = Invoke-WingetCommand -Arguments $Arguments -AllowFailure
 
     $Status = "Failed"
     if ($ExitCode -eq 0) {
-        if ($Operation -eq "upgrade") { $Status = "Updated" }
-        else { $Status = "Installed" }
-    }
-    elseif ($Operation -eq "upgrade" -and ($ExitCode -band 0xffffffffL) -eq 0x8A15002BL) {
-        # APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE: already current.
-        $Status = "UpToDate"
+        $Status = "Installed"
+        if ($PackageId -eq "OpenAI.Codex") { $script:AiInitRequired = $true }
     }
     return [pscustomobject]@{ PackageId = $PackageId; Status = $Status; ExitCode = $ExitCode }
 }
@@ -183,17 +213,17 @@ function Invoke-WingetPackageInstall {
     $Failed = @($Results | Where-Object { $_.Status -eq "Failed" })
 
     if ($Failed.Count -eq 0) {
-        Write-Host "Winget package installation/update completed."
+        Write-Host "Winget package installation completed."
         return
     }
 
-    Write-Host "Winget package installation/update failed for $($Failed.Count) package(s)."
+    Write-Host "Winget package installation failed for $($Failed.Count) package(s)."
 
     foreach ($Item in $Failed) {
         Write-Host "- $($Item.PackageId): exit code $($Item.ExitCode)"
     }
 
-    throw "One or more winget packages failed to install or update."
+    throw "Failed winget packages: $($Failed.PackageId -join ', ')"
 }
 
 function Test-CommandAvailable {
@@ -205,18 +235,34 @@ function Test-CommandAvailable {
     return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
 
+function Add-UserPath {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Directory
+    )
+
+    # Read and write the raw value so entries such as %USERPROFILE% stay unexpanded.
+    $Key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Environment")
+    try {
+        $Current = [string]$Key.GetValue("Path", "", [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $Entries = @($Current -split ";" | Where-Object { $_ })
+        $Expanded = @($Entries | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd("\") })
+        if ($Expanded -contains $Directory.TrimEnd("\")) { return }
+
+        $Key.SetValue("Path", (($Entries + $Directory) -join ";"), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    }
+    finally {
+        $Key.Close()
+    }
+
+    # Removing an unused variable notifies running programs that the environment changed.
+    [Environment]::SetEnvironmentVariable("DEV_INIT_PATH_REFRESH", $null, "User")
+    Write-Host "Added to user PATH: $Directory"
+}
+
 function Install-ClaudeCli {
     if (Test-CommandAvailable -Name "claude") {
-        if ($NoUpgrade) {
-            Write-Host "Already installed; upgrades disabled: Claude CLI"
-        }
-        elseif ($DryRun) {
-            Write-Host "[dry-run] claude update"
-        }
-        else {
-            & claude update
-            if ($LASTEXITCODE -ne 0) { throw "Claude CLI update failed with exit code $LASTEXITCODE" }
-        }
+        Write-Host "Already installed: Claude CLI"
         return
     }
 
@@ -230,10 +276,11 @@ function Install-ClaudeCli {
         [System.Net.ServicePointManager]::SecurityProtocol = $PreviousSecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
         $Installer = Invoke-RestMethod -Uri "https://claude.ai/install.ps1"
         Invoke-Expression $Installer
-        $env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"
         if (-not (Test-CommandAvailable -Name "claude")) {
             throw "Claude CLI installation did not make claude available."
         }
+        $script:AiInitRequired = $true
+        Add-UserPath -Directory (Join-Path $env:USERPROFILE ".local\bin")
     }
     finally {
         [System.Net.ServicePointManager]::SecurityProtocol = $PreviousSecurityProtocol
@@ -246,18 +293,8 @@ function Install-NativeAiCli {
         [Parameter(Mandatory = $true)][string]$InstallerUrl
     )
 
-    $env:PATH = "$env:LOCALAPPDATA\agy\bin;$env:USERPROFILE\.local\bin;$env:USERPROFILE\.grok\bin;$env:PATH"
     if (Test-CommandAvailable -Name $CommandName) {
-        if ($NoUpgrade) {
-            Write-Host "Already installed; upgrades disabled: $CommandName"
-        }
-        elseif ($DryRun) {
-            Write-Host "[dry-run] $CommandName update"
-        }
-        else {
-            & $CommandName update
-            if ($LASTEXITCODE -ne 0) { throw "$CommandName update failed with exit code $LASTEXITCODE" }
-        }
+        Write-Host "Already installed: $CommandName"
         return
     }
     if ($DryRun) {
@@ -272,7 +309,6 @@ function Install-NativeAiCli {
         $Installer = Invoke-RestMethod -Uri $InstallerUrl
         Set-Content -LiteralPath $InstallerPath -Value $Installer -Encoding UTF8
         Invoke-PowerShellScript -ScriptPath $InstallerPath
-        $env:PATH = "$env:LOCALAPPDATA\agy\bin;$env:USERPROFILE\.local\bin;$env:USERPROFILE\.grok\bin;$env:PATH"
         if (-not (Test-CommandAvailable -Name $CommandName)) {
             throw "$CommandName installation did not make the command available."
         }
@@ -285,9 +321,8 @@ function Install-NativeAiCli {
 }
 
 function Install-PiCli {
-    $AlreadyInstalled = Test-CommandAvailable -Name "pi"
-    if ($AlreadyInstalled -and $NoUpgrade) {
-        Write-Host "Already installed; upgrades disabled: Pi CLI"
+    if (Test-CommandAvailable -Name "pi") {
+        Write-Host "Already installed: Pi CLI"
         return
     }
     $NpmPrefix = Join-Path $env:APPDATA "npm"
@@ -297,10 +332,10 @@ function Install-PiCli {
     }
 
     & npm.cmd install --global --prefix $NpmPrefix --ignore-scripts @earendil-works/pi-coding-agent@latest
-    if ($LASTEXITCODE -ne 0) { throw "Pi CLI installation/update failed with exit code $LASTEXITCODE" }
-    $env:PATH = "$NpmPrefix;$env:PATH"
+    if ($LASTEXITCODE -ne 0) { throw "Pi CLI installation failed with exit code $LASTEXITCODE" }
     if (-not (Test-CommandAvailable -Name "pi")) { throw "Pi CLI installation did not make pi available." }
-    if (-not $AlreadyInstalled) { $script:AiInitRequired = $true }
+    $script:AiInitRequired = $true
+    Add-UserPath -Directory $NpmPrefix
 }
 
 function Invoke-GitClone {
@@ -397,23 +432,46 @@ function Invoke-AiInit {
         -Destination $AiInitDir
 }
 
+function Invoke-Step {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][scriptblock]$Action
+    )
+
+    try {
+        & $Action
+    }
+    catch {
+        Write-Host "Step failed: $Name - $($_.Exception.Message)"
+        $script:FailedSteps += "$Name - $($_.Exception.Message)"
+    }
+}
+
 function Main {
     Test-Windows
     Test-Winget
 
     $Packages = Get-WingetPackages
 
-    Invoke-WingetPackageInstall -Packages $Packages
+    Invoke-Step "winget packages" { Invoke-WingetPackageInstall -Packages $Packages }
 
     # Refresh user and machine PATH after winget installs Node and other CLIs.
     if (-not $DryRun) {
         $env:PATH = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User") + ";" + $env:PATH
     }
-    Install-ClaudeCli
-    Install-NativeAiCli -CommandName "agy" -InstallerUrl "https://antigravity.google/cli/install.ps1"
-    Install-NativeAiCli -CommandName "grok" -InstallerUrl "https://x.ai/cli/install.ps1"
-    Install-PiCli
-    Invoke-AiInit
+    $env:PATH = "$env:LOCALAPPDATA\agy\bin;$env:USERPROFILE\.local\bin;$env:USERPROFILE\.grok\bin;$env:APPDATA\npm;$env:PATH"
+
+    Invoke-Step "Claude CLI" { Install-ClaudeCli }
+    Invoke-Step "agy" { Install-NativeAiCli -CommandName "agy" -InstallerUrl "https://antigravity.google/cli/install.ps1" }
+    Invoke-Step "grok" { Install-NativeAiCli -CommandName "grok" -InstallerUrl "https://x.ai/cli/install.ps1" }
+    Invoke-Step "Pi CLI" { Install-PiCli }
+    Invoke-Step "AI initialization" { Invoke-AiInit }
+
+    if ($script:FailedSteps.Count -gt 0) {
+        Write-Host "Failed steps:"
+        foreach ($Step in $script:FailedSteps) { Write-Host "- $Step" }
+        throw "$($script:FailedSteps.Count) setup step(s) failed. Fix the cause and run this script again."
+    }
 }
 
 Main

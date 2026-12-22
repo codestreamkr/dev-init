@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
     [switch]$DryRun,
-    [switch]$NoUpgrade,
     [switch]$SkipAiInit
 )
 
@@ -13,10 +12,6 @@ $InstallParameters = @{}
 
 if ($DryRun) {
     $InstallParameters["DryRun"] = $true
-}
-
-if ($NoUpgrade) {
-    $InstallParameters["NoUpgrade"] = $true
 }
 
 if ($SkipAiInit) {
@@ -85,7 +80,7 @@ function Invoke-PowerShellScript {
         $ScriptPath
     )
 
-    foreach ($Name in @("DryRun", "NoUpgrade", "SkipAiInit")) {
+    foreach ($Name in @("DryRun", "SkipAiInit")) {
         if ($Parameters.ContainsKey($Name) -and $Parameters[$Name]) {
             $Arguments += "-$Name"
         }
@@ -168,7 +163,9 @@ function Invoke-RepositoryInstall {
     if ($DryRun) {
         Write-Host "[dry-run] Remove $TargetDir"
         Write-Host "[dry-run] git clone $RepositoryUrl $TargetDir"
-        Write-Host "[dry-run] powershell.exe -NoProfile -ExecutionPolicy Bypass -File $TargetDir\install.ps1"
+        $Options = " -DryRun"
+        if ($SkipAiInit) { $Options += " -SkipAiInit" }
+        Write-Host "[dry-run] powershell.exe -NoProfile -ExecutionPolicy Bypass -File $TargetDir\install.ps1$Options"
         return
     }
 

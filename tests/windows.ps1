@@ -17,7 +17,10 @@ function Ensure-Git { throw "Dry-run must not require Git." }
 $DryRun = $true
 $RepositoryUrl = "example"
 $TargetDir = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
-Main
+$SkipAiInit = $true
+$Output = (Main 6>&1 | Out-String -Width 500)
+if ($Output -notlike "*install.ps1 -DryRun -SkipAiInit*") { throw "Dry-run must show the forwarded options." }
+$SkipAiInit = $false
 
 $DryRun = $false
 function Test-GitFailure { $global:LASTEXITCODE = 128 }
@@ -28,12 +31,19 @@ if (-not $Failed) { throw "Clone failure was not propagated." }
 
 . (Import-Functions (Join-Path $Root "scripts/windows/bootstrap.ps1"))
 # Package lifecycle tests use mock commands; no software is installed.
-$NoUpgrade = $false
+$script:AiInitRequired = $false
+$script:CommandFound = $false
+function Test-CommandAvailable { return $script:CommandFound }
 $DryRun = $false
 $script:Installed = $false
 $script:CommandExitCode = 0
 $script:Calls = @()
-function Test-WingetPackageInstalled { return $script:Installed }
+$script:ToolboxInstalled = $false
+function Test-WingetPackageInstalled {
+    param([string]$PackageId, [switch]$Partial)
+    if ($Partial) { return $script:ToolboxInstalled }
+    return $script:Installed
+}
 function Invoke-WingetCommand {
     param([string[]]$Arguments, [switch]$AllowFailure)
     $script:Calls += ,$Arguments
@@ -46,38 +56,45 @@ $Result = Invoke-WingetInstall -PackageId Example.App
 Assert-Equal $Result.Status Installed "Missing package"
 Assert-Equal $script:Calls[-1][0] install "Missing package command"
 
-$script:Installed = $true
-$Result = Invoke-WingetInstall -PackageId Example.App
-Assert-Equal $Result.Status Updated "Installed package"
-Assert-Equal $script:Calls[-1][0] upgrade "Installed package command"
-if ($script:Calls[-1] -notcontains '--include-unknown') { throw "Unknown versions must also be upgraded." }
-
-foreach ($Code in @(-1978335189, 0x8A15002BL)) {
-    $script:CommandExitCode = $Code
-    Assert-Equal (Invoke-WingetInstall Example.App).Status UpToDate "Already latest"
-}
 $script:CommandExitCode = 1
-Assert-Equal (Invoke-WingetInstall Example.App).Status Failed "Upgrade failure"
-$script:Installed = $false
-$script:CommandExitCode = -1978335189
-Assert-Equal (Invoke-WingetInstall Example.App).Status Failed "Install failure must not be treated as up to date"
+Assert-Equal (Invoke-WingetInstall Example.App).Status Failed "Install failure"
+$script:CommandExitCode = 0
 
-$NoUpgrade = $true
 $script:Installed = $true
 $Before = $script:Calls.Count
-Assert-Equal (Invoke-WingetInstall Example.App).Status Skipped "NoUpgrade"
-Assert-Equal $script:Calls.Count $Before "NoUpgrade command count"
+Assert-Equal (Invoke-WingetInstall Example.App).Status Skipped "Installed package"
+Assert-Equal $script:Calls.Count $Before "Installed package command count"
 $script:Installed = $false
-$script:CommandExitCode = 0
-Assert-Equal (Invoke-WingetInstall Example.App).Status Installed "NoUpgrade still installs missing packages"
 
-$NoUpgrade = $false
+# Programs installed outside winget are found by command, and only when one is mapped.
+$script:CommandFound = $true
+foreach ($Id in @('GitHub.cli', 'OpenJS.NodeJS.LTS', 'OpenAI.Codex')) {
+    $Before = $script:Calls.Count
+    Assert-Equal (Invoke-WingetInstall $Id).Status Skipped "Command lookup for $Id"
+    Assert-Equal $script:Calls.Count $Before "Command lookup command count for $Id"
+}
+foreach ($Id in @('Python.Python.3.14', 'Microsoft.OpenJDK.21')) {
+    Assert-Equal (Invoke-WingetInstall $Id).Status Installed "No command lookup for $Id"
+}
+$script:CommandFound = $false
+
+# IDEs installed by JetBrains Toolbox are found without their shell scripts.
+foreach ($Id in @('JetBrains.IntelliJIDEA.Ultimate', 'JetBrains.DataGrip')) {
+    $script:ToolboxInstalled = $true
+    Assert-Equal (Invoke-WingetInstall $Id).Status Skipped "Toolbox lookup for $Id"
+    $script:ToolboxInstalled = $false
+    Assert-Equal (Invoke-WingetInstall $Id).Status Installed "Missing IDE $Id"
+}
+Assert-Equal $script:AiInitRequired $false "Other packages do not require links"
+Assert-Equal (Invoke-WingetInstall OpenAI.Codex).Status Installed "Missing Codex"
+Assert-Equal $script:AiInitRequired $true "New Codex requires links"
+$script:AiInitRequired = $false
+
 $DryRun = $true
 $Before = $script:Calls.Count
 Assert-Equal (Invoke-WingetInstall Example.App).Status DryRun "Dry-run"
 Assert-Equal $script:Calls.Count $Before "Dry-run command count"
 $DryRun = $false
-$NoUpgrade = $false
 
 # A failure must not stop later package operations, but must fail the batch.
 $script:Checked = @()
@@ -97,38 +114,87 @@ if (-not $Failed -or $script:Checked -notcontains 'Good.App') { throw "Batch fai
 function Get-WingetCommand { return 'Test-WingetLookup' }
 $script:LookupCode = 0
 function Test-WingetLookup {
+    $script:LookupArguments = $args
     $global:LASTEXITCODE = $script:LookupCode
     'Example App Example.App 1.0'
 }
 Assert-Equal (Test-WingetPackageInstalled Example.App) $true "Installed lookup"
+if ($script:LookupArguments -notcontains '--exact') { throw "Package IDs must match exactly." }
+Assert-Equal (Test-WingetPackageInstalled 'JetBrains Toolbox (IDEA-U)' -Partial) $true "Partial lookup"
+if ($script:LookupArguments -contains '--exact') { throw "Partial IDs must not match exactly." }
 $script:LookupCode = -1978335212
 Assert-Equal (Test-WingetPackageInstalled Example.App) $false "Missing lookup"
+Assert-Equal (Test-WingetPackageInstalled 'JetBrains Toolbox (IDEA-U)' -Partial) $false "Missing partial lookup"
 $script:LookupCode = 1
 $Failed = $false
 try { Test-WingetPackageInstalled Example.App }
 catch { $Failed = $true }
 if (-not $Failed) { throw "Lookup errors must not be treated as missing packages." }
 
-# Existing Claude updates by default, skips only with NoUpgrade, propagates failure.
-function Test-CommandAvailable { return $true }
-$script:ClaudeCalls = 0
-$script:ClaudeExit = 0
-function claude { $script:ClaudeCalls++; $global:LASTEXITCODE = $script:ClaudeExit }
+# Exercise the real PATH update against a temporary registry key, never the user environment.
+$TestKey = "Software\dev-init-test-" + [guid]::NewGuid()
+$Code = (Import-Functions (Join-Path $Root "scripts/windows/bootstrap.ps1")).ToString()
+$TestCode = $Code.Replace('CreateSubKey("Environment")', "CreateSubKey(`"$TestKey`")")
+if ($TestCode -eq $Code) { throw "The registry key of Add-UserPath was not redirected." }
+. ([scriptblock]::Create($TestCode))
+function Get-TestPath {
+    (Get-Item "HKCU:\$TestKey").GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+}
+try {
+    Add-UserPath 'C:\first'
+    Assert-Equal (Get-TestPath) 'C:\first' "Missing user PATH"
+    Set-ItemProperty "HKCU:\$TestKey" -Name Path -Type ExpandString -Value '%USERPROFILE%\a;C:\b\'
+    Add-UserPath (Join-Path $env:USERPROFILE 'a')
+    Add-UserPath 'C:\b'
+    Assert-Equal (Get-TestPath) '%USERPROFILE%\a;C:\b\' "Existing entries must not be added again"
+    Add-UserPath 'C:\c'
+    Assert-Equal (Get-TestPath) '%USERPROFILE%\a;C:\b\;C:\c' "Existing entries must be preserved"
+    Assert-Equal (Get-Item "HKCU:\$TestKey").GetValueKind("Path") ExpandString "User PATH value type"
+}
+finally {
+    if (Test-Path "HKCU:\$TestKey") { Remove-Item "HKCU:\$TestKey" }
+}
+
+# An existing Claude is left alone; a new one is verified, added to PATH, and linked.
+function Test-CommandAvailable { return $script:ClaudeInstalled }
+function Add-UserPath { param($Directory) $script:UserPaths += $Directory }
+function Invoke-RestMethod {
+    param($Uri)
+    Assert-Equal $Uri 'https://claude.ai/install.ps1' "Claude installer URL"
+    $script:ClaudeDownloads++
+    return $script:ClaudeInstaller
+}
+function claude { throw "An existing Claude must not be called." }
+$script:ClaudeDownloads = 0
+$script:UserPaths = @()
+$script:AiInitRequired = $false
+$script:ClaudeInstaller = '$script:ClaudeInstalled = $true'
+
+$script:ClaudeInstalled = $true
 Install-ClaudeCli
-Assert-Equal $script:ClaudeCalls 1 "Claude default update"
-$NoUpgrade = $true
-Install-ClaudeCli
-Assert-Equal $script:ClaudeCalls 1 "Claude NoUpgrade"
-$NoUpgrade = $false
+Assert-Equal $script:ClaudeDownloads 0 "Existing Claude"
+$script:ClaudeInstalled = $false
 $DryRun = $true
 Install-ClaudeCli
-Assert-Equal $script:ClaudeCalls 1 "Claude dry-run"
+Assert-Equal $script:ClaudeDownloads 0 "Claude dry-run"
 $DryRun = $false
-$script:ClaudeExit = 1
-$Failed = $false
-try { Install-ClaudeCli }
-catch { $Failed = $true }
-if (-not $Failed) { throw "Claude update failure must propagate." }
+Install-ClaudeCli
+Assert-Equal $script:ClaudeDownloads 1 "Missing Claude download"
+Assert-Equal $script:AiInitRequired $true "New Claude requires links"
+Assert-Equal ($script:UserPaths -join '|') (Join-Path $env:USERPROFILE '.local\bin') "Claude user PATH"
+
+foreach ($Installer in @('throw "Mock installer failure"', '# Installs nothing')) {
+    $script:ClaudeInstaller = $Installer
+    $script:ClaudeInstalled = $false
+    $script:AiInitRequired = $false
+    $script:UserPaths = @()
+    $Failed = $false
+    try { Install-ClaudeCli }
+    catch { $Failed = $true }
+    if (-not $Failed) { throw "Claude installation failure must propagate." }
+    Assert-Equal $script:AiInitRequired $false "Failed Claude must not require links"
+    Assert-Equal $script:UserPaths.Count 0 "Failed Claude must not change PATH"
+}
 
 $OriginalLocalAppData = $env:LOCALAPPDATA
 $TestDirectory = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
@@ -190,36 +256,14 @@ Write-Host "Shared AI entrypoint checks passed."
 
 # Native AI CLI lifecycle tests use functions instead of installed applications.
 . (Import-Functions (Join-Path $Root "scripts/windows/bootstrap.ps1"))
-$NoUpgrade = $false
 $DryRun = $false
 $script:AiInitRequired = $false
 $script:CliInstalled = $true
-$script:CliCalls = 0
-$script:CliExit = 0
-function Test-CommandAvailable { return $script:CliInstalled }
-function agy { $script:CliCalls++; $global:LASTEXITCODE = $script:CliExit }
-function grok { $script:CliCalls++; $global:LASTEXITCODE = $script:CliExit }
-foreach ($Name in @('agy', 'grok')) {
-    $Before = $script:CliCalls
-    Install-NativeAiCli -CommandName $Name -InstallerUrl 'https://example.invalid/install.ps1'
-    Assert-Equal $script:CliCalls ($Before + 1) "Native CLI update"
-    $NoUpgrade = $true
-    Install-NativeAiCli -CommandName $Name -InstallerUrl 'https://example.invalid/install.ps1'
-    Assert-Equal $script:CliCalls ($Before + 1) "Native CLI NoUpgrade"
-    $NoUpgrade = $false
-    $DryRun = $true
-    Install-NativeAiCli -CommandName $Name -InstallerUrl 'https://example.invalid/install.ps1'
-    Assert-Equal $script:CliCalls ($Before + 1) "Native CLI dry-run"
-    $DryRun = $false
-    $script:CliExit = 7
-    $Failed = $false
-    try { Install-NativeAiCli -CommandName $Name -InstallerUrl 'https://example.invalid/install.ps1' }
-    catch { $Failed = $true }
-    if (-not $Failed) { throw "Native CLI update failure must propagate." }
-    $script:CliExit = 0
-}
-
 $script:Downloads = 0
+function Test-CommandAvailable { return $script:CliInstalled }
+function agy { throw "An existing agy must not be called." }
+function grok { throw "An existing grok must not be called." }
+
 function Invoke-RestMethod {
     param($Uri)
     Assert-Equal $Uri 'https://example.invalid/install.ps1' "Native installer URL"
@@ -232,6 +276,10 @@ function Invoke-PowerShellScript {
     $script:CliInstalled = $true
 }
 foreach ($Name in @('agy', 'grok')) {
+    $script:CliInstalled = $true
+    $Before = $script:Downloads
+    Install-NativeAiCli -CommandName $Name -InstallerUrl 'https://example.invalid/install.ps1'
+    Assert-Equal $script:Downloads $Before "Existing native CLI"
     $script:CliInstalled = $false
     $script:AiInitRequired = $false
     $Before = $script:Downloads
@@ -264,6 +312,8 @@ Assert-Equal $script:AiInitRequired $false "Failed installation must not mark li
 $OriginalAppData = $env:APPDATA
 if (-not $env:APPDATA) { $env:APPDATA = $env:TEMP }
 $script:NpmCalls = @()
+$script:UserPaths = @()
+function Add-UserPath { param($Directory) $script:UserPaths += $Directory }
 $script:NpmExit = 0
 function npm.cmd {
     $script:NpmCalls += ,$args
@@ -277,16 +327,14 @@ try {
     Assert-Equal $script:AiInitRequired $true "New Pi requires links"
     $ExpectedPrefix = Join-Path $env:APPDATA 'npm'
     Assert-Equal ($script:NpmCalls[-1] -join '|') "install|--global|--prefix|$ExpectedPrefix|--ignore-scripts|@earendil-works/pi-coding-agent@latest" "Pi npm arguments"
+    Assert-Equal ($script:UserPaths -join '|') $ExpectedPrefix "Pi user PATH"
     $Before = $script:NpmCalls.Count
     Install-PiCli
-    Assert-Equal $script:NpmCalls.Count ($Before + 1) "Pi default update"
-    $NoUpgrade = $true
-    Install-PiCli
-    Assert-Equal $script:NpmCalls.Count ($Before + 1) "Pi NoUpgrade"
-    $NoUpgrade = $false
+    Assert-Equal $script:NpmCalls.Count $Before "Existing Pi"
+    $script:CliInstalled = $false
     $DryRun = $true
     Install-PiCli
-    Assert-Equal $script:NpmCalls.Count ($Before + 1) "Pi dry-run"
+    Assert-Equal $script:NpmCalls.Count $Before "Pi dry-run"
     $DryRun = $false
     $script:NpmExit = 7
     $Failed = $false
@@ -296,3 +344,36 @@ try {
 }
 finally { $env:APPDATA = $OriginalAppData }
 Write-Host "Additional AI CLI regression checks passed."
+
+# A failed step must not stop later steps, but the run must still fail.
+$script:Steps = @()
+$script:FailedSteps = @()
+$OriginalPath = $env:PATH
+function Test-Windows { }
+function Test-Winget { }
+function Get-WingetPackages { return 'Example.App' }
+function Invoke-WingetPackageInstall { $script:Steps += 'winget'; if ($script:BreakWinget) { throw "Mock package failure" } }
+function Install-ClaudeCli { $script:Steps += 'claude' }
+function Install-NativeAiCli { param($CommandName, $InstallerUrl) $script:Steps += $CommandName }
+function Install-PiCli {
+    $script:Steps += 'pi'
+    if (($env:PATH -split ';') -notcontains "$env:APPDATA\npm") { throw "Pi lookup needs the npm prefix in PATH." }
+}
+function Invoke-AiInit { $script:Steps += 'init' }
+try {
+    $script:BreakWinget = $true
+    $Message = ''
+    try { Main }
+    catch { $Message = $_.Exception.Message }
+    Assert-Equal ($script:Steps -join '|') 'winget|claude|agy|grok|pi|init' "Steps after a failure"
+    if ($Message -notlike '1 setup step(s) failed*') { throw "A failed step must fail the run." }
+
+    $script:BreakWinget = $false
+    $script:FailedSteps = @()
+    Main
+}
+finally { $env:PATH = $OriginalPath }
+Write-Host "Setup step checks passed."
+
+# GitHub Actions exits with the last native exit code, which the mocks above changed.
+$global:LASTEXITCODE = 0

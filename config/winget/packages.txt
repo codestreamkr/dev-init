@@ -15,7 +15,6 @@ Ditto.Ditto
 Microsoft.VisualStudioCode
 Google.Chrome
 Google.GoogleDrive
-NAVER.MYBOX
 Kakao.KakaoTalk
 Logitech.OptionsPlus
 Discord.Discord

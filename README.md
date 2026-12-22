@@ -8,7 +8,8 @@ Windows와 macOS 개발환경을 같은 저장소에서 관리한다.
 
 - Windows: `winget` 기반 설치
 - macOS: `Homebrew` 기반 설치
-- 기본 동작: 없으면 설치하고, 있으면 설치 목록의 버전 정책 안에서 최신 버전으로 업데이트
+- Windows 기본 동작: 없으면 설치하고, 있으면 건너뜀
+- macOS 기본 동작: 없으면 설치하고, 있으면 설치 목록의 버전 정책 안에서 최신 버전으로 업데이트
 - 공통 원칙: 실행 스크립트와 설치 목록을 분리
 - 실행 단위: GitHub 저장소 복제 후 루트 설치 스크립트 실행
 
@@ -108,17 +109,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 설치 대상은 패키지별로 확인한 뒤 처리한다.
 
 - 확인: `winget list --id <패키지ID> --exact` 실행 후 출력에 같은 패키지 ID가 있는지 확인
-- 설치됨: `winget upgrade --id <패키지ID> --exact --silent --include-unknown` 실행
-- 이미 최신: 업데이트 없음 종료 코드를 정상 처리
-- `-NoUpgrade`: 설치된 패키지는 유지하고 누락된 항목만 설치
+- 명령어 확인: GitHub CLI, Node.js, Codex가 winget 목록에 없으면 `gh`, `node`, `codex` 명령어가 있는지 확인
+- Toolbox 확인: IntelliJ IDEA와 DataGrip은 JetBrains Toolbox로 설치한 항목도 확인
+- 설치됨: 버전과 관계없이 건너뜀
 - 미설치: `winget install --id <패키지ID> --exact --silent` 실행
-- 실패: 다음 패키지 설치를 계속 진행하고 마지막에 실패 목록 출력
-- 종료: 실패 패키지가 있으면 전체 실행을 실패로 종료
+- 실패: 다음 패키지, AI CLI 설치, AI 기본 설정을 계속 진행하고 마지막에 실패 목록 출력
+- 종료: 실패한 단계가 있으면 전체 실행을 실패로 종료
 
 CLI와 AI 기본 설정도 설치 여부를 먼저 확인한다.
 
-- Claude Code CLI: 없으면 설치, 있으면 `claude update` 실행 (`--no-upgrade` / `-NoUpgrade` 사용 시 업데이트 생략)
-- AI 기본 설정: CLI 존재 여부와 별개로, 설정 스크립트가 성공한 기록이 있을 때만 건너뜀
+- AI CLI: 없으면 설치, 있으면 건너뜀
+- Claude Code CLI: 새로 설치하면 `%USERPROFILE%\.local\bin`을 사용자 PATH에 추가
+- Pi CLI: 새로 설치하면 `%APPDATA%\npm`을 사용자 PATH에 추가
+- AI 기본 설정: 설정 스크립트가 성공한 기록이 있고 새로 설치한 AI CLI가 없으면 건너뜀
 
 ### Windows 빠른 실행 오류 대응
 
@@ -157,15 +160,12 @@ irm https://raw.githubusercontent.com/codestreamkr/dev-init/refs/heads/main/boot
 ### Windows 옵션
 
 - `-DryRun`: 설치 명령을 실행하지 않고 대상만 출력
-- `-NoUpgrade`: 설치된 패키지와 Claude CLI의 업데이트 생략. 누락된 패키지는 설치
-- 기본 실행에서는 설치 목록의 패키지만 개별 업데이트하며 `winget upgrade --all`은 사용하지 않음
 - `-SkipAiInit`: Codex와 Claude Code 기본 설정 실행 생략
 
 예시:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -NoUpgrade
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -SkipAiInit
 ```
 
@@ -196,7 +196,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -SkipAiIni
 | Visual Studio Code | `visual-studio-code` | `Microsoft.VisualStudioCode` |
 | Chrome | `google-chrome` | `Google.Chrome` |
 | Google Drive | `google-drive` | `Google.GoogleDrive` |
-| 네이버 MYBOX | 네이버 공식 `.pkg` 설치 | `NAVER.MYBOX` |
+| 네이버 MYBOX | 네이버 공식 `.pkg` 설치 | - |
 | 카카오톡 | Mac App Store (`869223134`) | `Kakao.KakaoTalk` |
 | Logi Options+ | `logi-options+` | `Logitech.OptionsPlus` |
 | Discord | `discord` | `Discord.Discord` |
@@ -238,14 +238,14 @@ Java 8은 기본 설치에서 제외하며 Java 21을 유지한다. 기존에 �
 
 `dev-init`은 CLI를 설치한다. `ai-comm-init`은 설치된 CLI의 지침과 스킬을 연결한다.
 
-- `agy`: [Google 공식 설치기](https://antigravity.google/docs/cli/install/)로 설치한다. 기존 설치는 `agy update`로 갱신한다.
-- `grok`: [xAI 공식 설치기](https://x.ai/build)로 설치한다. 기존 설치는 `grok update`로 갱신한다.
+- `agy`: [Google 공식 설치기](https://antigravity.google/docs/cli/install/)로 설치한다. macOS는 기존 설치를 `agy update`로 갱신한다.
+- `grok`: [xAI 공식 설치기](https://x.ai/build)로 설치한다. macOS는 기존 설치를 `grok update`로 갱신한다.
 - `pi`: [Pi 공식 npm 패키지](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/quickstart.md)를 `--ignore-scripts` 옵션으로 설치한다.
 - Pi 패키지: `@earendil-works/pi-coding-agent@latest`
 - Pi 설치 경로: macOS `~/.local`, Windows `%APPDATA%\npm`
-- 기본 실행: 미설치 CLI는 설치하고 기존 CLI는 갱신한다.
-- `--no-upgrade` / `-NoUpgrade`: 기존 CLI 갱신을 생략한다. 미설치 CLI는 설치한다.
-- `--dry-run` / `-DryRun`: 설치와 갱신 명령만 출력한다.
+- 기본 실행: 미설치 CLI는 설치한다. 기존 CLI는 Windows에서 건너뛰고 macOS에서 갱신한다.
+- `--no-upgrade` (macOS): 기존 CLI 갱신을 생략한다. 미설치 CLI는 설치한다.
+- `--dry-run` / `-DryRun`: 실행할 명령만 출력한다.
 - 새 CLI를 설치하면 기존 완료 기록이 있어도 `ai-comm-init`을 다시 실행한다.
 - `--skip-ai-init` / `-SkipAiInit`: CLI는 설치하고 지침과 스킬 연결은 생략한다.
 - 계정 로그인과 API 키 설정은 각 CLI에서 직접 진행한다.
@@ -292,6 +292,7 @@ Claude 설치 파일은 OS의 기본 인증서 검증을 사용해 다운로드�
 
 ## 이력관리
 
+- 2026-12-22: Windows에서 설치된 항목을 건너뛰도록 변경하고 `-NoUpgrade` 옵션 삭제
 - 2026-10-16: AI 기본 설정 저장소를 ai-comm-init으로 통합하고 Claude PATH를 영구 설정
 - 2026-10-16: Windows 패키지별 업데이트와 양쪽 Claude CLI 업데이트를 기본 동작으로 적용
 - 2026-10-16: Java 8 제거, Node LTS 적용, Docker cask 이름 갱신, 인증서 검증 복구, AI 초기화 완료 기록 및 실패 처리 수정
