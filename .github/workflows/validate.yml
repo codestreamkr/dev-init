@@ -26,6 +26,7 @@ jobs:
           $null = [scriptblock]::Create((Get-Content -Raw boot.ps1))
           $null = [scriptblock]::Create((Get-Content -Raw install.ps1))
           $null = [scriptblock]::Create((Get-Content -Raw scripts/windows/bootstrap.ps1))
+          $null = [scriptblock]::Create((Get-Content -Raw optimize-windows.ps1))
 
       - name: Check package manifests
         run: |
