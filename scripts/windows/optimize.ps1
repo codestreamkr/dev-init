@@ -1,6 +1,6 @@
 ﻿# Windows 11 최적화 스크립트 (Windows PowerShell 5.1 / PowerShell 7)
-# 미리보기: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\optimize-windows.ps1 -Preview
-# 실제 적용: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\optimize-windows.ps1
+# 미리보기: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\optimize.ps1 -Preview
+# 실제 적용: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\optimize.ps1
 # 한글이 깨지지 않도록 이 파일은 "UTF-8 (BOM)"으로 저장한다.
 
 [CmdletBinding()]
@@ -260,7 +260,7 @@ Invoke-Step "배달 최적화 P2P 끄기, 저장소 센스 켜기" {
 }
 
 if ($script:Changes.Count -gt 0) {
-    $LogPath = Join-Path $PSScriptRoot "optimize-windows-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv"
+    $LogPath = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "optimize-windows-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv"
     $script:Changes | Export-Csv -LiteralPath $LogPath -NoTypeInformation -Encoding UTF8
     Write-Host "`n변경 전 값 기록: $LogPath"
 }
