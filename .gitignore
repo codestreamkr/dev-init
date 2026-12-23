@@ -4,6 +4,7 @@ Thumbs.db
 *.log
 *.tmp
 *.bak
+optimize-windows-*.csv
 
 .idea/
 .vscode/
