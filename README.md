@@ -38,7 +38,7 @@ curl -fsSL https://raw.githubusercontent.com/codestreamkr/dev-init/refs/heads/ma
 | Node.js LTS, Java 21, Python 3.14 | O | O |
 | JetBrains Toolbox | O | O |
 | VS Code, Docker Desktop | O | O |
-| Chrome | O | O |
+| Chrome, Claude 앱 | O | O |
 | 클립보드 관리 | Ditto | Maccy |
 | PowerShell 7 | O | - |
 

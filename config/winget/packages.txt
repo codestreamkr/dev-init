@@ -12,6 +12,7 @@ Docker.DockerDesktop
 Ditto.Ditto
 Microsoft.VisualStudioCode
 Google.Chrome
+Anthropic.Claude
 Microsoft.PowerShell
 
 # Recommended packages. Uncomment only what the team uses.

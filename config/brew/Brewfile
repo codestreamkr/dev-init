@@ -9,6 +9,7 @@ cask "docker-desktop"
 cask "maccy"
 cask "visual-studio-code"
 cask "google-chrome"
+cask "claude"
 
 # Recommended packages. Uncomment only what the team uses.
 # brew "jq"
