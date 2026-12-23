@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
-    [switch]$DryRun,
-    [switch]$SkipAiInit
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,10 +11,6 @@ $InstallParameters = @{}
 
 if ($DryRun) {
     $InstallParameters["DryRun"] = $true
-}
-
-if ($SkipAiInit) {
-    $InstallParameters["SkipAiInit"] = $true
 }
 
 function Test-Windows {
@@ -80,7 +75,7 @@ function Invoke-PowerShellScript {
         $ScriptPath
     )
 
-    foreach ($Name in @("DryRun", "SkipAiInit")) {
+    foreach ($Name in @("DryRun")) {
         if ($Parameters.ContainsKey($Name) -and $Parameters[$Name]) {
             $Arguments += "-$Name"
         }
@@ -121,7 +116,7 @@ function Install-Git {
     Test-Winget
 
     if ($DryRun) {
-        Write-Host "[dry-run] winget install --id Git.Git --exact --silent"
+        Write-Host "[dry-run] winget install --id Git.Git --exact --scope machine --silent"
         return
     }
 
@@ -130,6 +125,8 @@ function Install-Git {
         "--id",
         "Git.Git",
         "--exact",
+        "--scope",
+        "machine",
         "--silent",
         "--accept-package-agreements",
         "--accept-source-agreements"
@@ -163,9 +160,7 @@ function Invoke-RepositoryInstall {
     if ($DryRun) {
         Write-Host "[dry-run] Remove $TargetDir"
         Write-Host "[dry-run] git clone $RepositoryUrl $TargetDir"
-        $Options = " -DryRun"
-        if ($SkipAiInit) { $Options += " -SkipAiInit" }
-        Write-Host "[dry-run] powershell.exe -NoProfile -ExecutionPolicy Bypass -File $TargetDir\install.ps1$Options"
+        Write-Host "[dry-run] powershell.exe -NoProfile -ExecutionPolicy Bypass -File $TargetDir\install.ps1 -DryRun"
         return
     }
 
@@ -187,7 +182,7 @@ function Main {
 
     if ($DryRun) {
         if (-not (Get-GitCommand)) {
-            Write-Host "[dry-run] winget install --id Git.Git --exact --silent"
+            Write-Host "[dry-run] winget install --id Git.Git --exact --scope machine --silent"
         }
         Invoke-RepositoryInstall -Git "git"
         return

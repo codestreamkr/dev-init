@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
-    [switch]$DryRun,
-    [switch]$SkipAiInit
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"

@@ -6,15 +6,13 @@ Windows와 macOS 개발환경을 한 번에 설치한다.
 
 ### Windows
 
-Windows 11의 PowerShell에서 실행한다. `winget`이 필요하다.
+전체 사용자용으로 설치하므로 PowerShell을 **관리자 권한**으로 열어 실행한다. `winget`이 필요하다.
 
 ```powershell
 irm https://raw.githubusercontent.com/codestreamkr/dev-init/refs/heads/main/boot.ps1 | iex
 ```
 
 ### macOS
-
-카카오톡 설치를 위해 Mac App Store에 먼저 로그인한다.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/codestreamkr/dev-init/refs/heads/main/boot.sh | bash
@@ -33,10 +31,11 @@ bash install.sh
 | 옵션 | Windows | macOS |
 | --- | --- | --- |
 | 설치하지 않고 대상만 확인 | `-DryRun` | `--dry-run` |
-| AI 기본 설정 생략 | `-SkipAiInit` | `--skip-ai-init` |
 | 기존 프로그램 업데이트 생략 | - | `--no-upgrade` |
 
 이미 설치된 프로그램은 Windows에서는 건너뛰고, macOS에서는 업데이트한다.
+
+Windows에서는 전체 사용자용으로 설치한다. JetBrains Toolbox는 전체 사용자용 설치 파일이 없어 현재 사용자에게만 설치한다.
 
 ## 설치 목록
 
@@ -44,28 +43,16 @@ bash install.sh
 | --- | :---: | :---: |
 | Git, GitHub CLI | O | O |
 | Node.js LTS, Java 21, Python 3.14 | O | O |
-| IntelliJ IDEA Ultimate, DataGrip, JetBrains Toolbox | O | O |
-| Android Studio, VS Code, Docker Desktop | O | O |
-| Chrome, Google Drive, 카카오톡, Discord | O | O |
-| Logi Options+, Cloudflare WARP | O | O |
-| Claude Code, Codex, Antigravity, Grok, Pi CLI | O | O |
+| JetBrains Toolbox | O | O |
+| VS Code, Docker Desktop | O | O |
+| Chrome | O | O |
 | 클립보드 관리 | Ditto | Maccy |
 | PowerShell 7 | O | - |
-| 네이버 MYBOX (macOS 14 이상) | - | O |
 
-목록은 아래 파일에서 수정한다. 추천 프로그램은 주석을 해제하면 설치된다. Codex를 제외한 AI CLI와 MYBOX는 `scripts`의 설치 스크립트에서 관리한다.
+목록은 아래 파일에서 수정한다. 추천 프로그램은 주석을 해제하면 설치된다.
 
 - Windows: `config/winget/packages.txt`
 - macOS: `config/brew/Brewfile`
-
-## AI 기본 설정
-
-CLI 설치 후 [ai-comm-init](https://github.com/codestreamkr/ai-comm-init)으로 공통 지침과 스킬을 연결한다. 기존 개인 설정은 유지한다.
-
-다시 설정하려면 완료 기록을 삭제하고 설치를 다시 실행한다.
-
-- Windows: `%LOCALAPPDATA%\dev-init\ai-comm-init.initialized`
-- macOS: `~/.local/state/dev-init/ai-comm-init.initialized`
 
 ## Windows 최적화 (선택)
 
@@ -95,12 +82,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\optimize-windows.ps1
 | `-KeepOneDrive` | OneDrive 유지 |
 | `-Yes` | 승인 질문 생략 |
 
-## 설치 후 직접 할 일
-
-- 각 앱과 AI CLI 로그인, API 키 설정
-- Google Drive 등 동기화 폴더 선택
-- Logi Options+ 권한 설정과 재부팅
-
 ## 문제 해결
 
 | 증상 | 조치 |
@@ -108,5 +89,3 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\optimize-windows.ps1
 | 일부 항목 설치 실패 | 마지막에 출력된 실패 목록을 확인하고 다시 실행 |
 | `winget.exe`를 인식할 수 없음 | PowerShell을 새로 열고 다시 실행 |
 | `install.ps1` 실행이 정책으로 차단됨 | 위의 `-ExecutionPolicy Bypass` 명령으로 실행 |
-| Claude 설치 중 인증서 오류 | 시스템 시간, 회사 프록시 인증서 확인 |
-| AI 설정에서 심볼릭 링크 오류 (Windows) | 개발자 모드를 켜고 다시 실행 |
