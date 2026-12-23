@@ -36,6 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/codestreamkr/dev-init/refs/heads/ma
 | --- | :---: | :---: |
 | Git, GitHub CLI | O | O |
 | Node.js LTS, Java 21, Python 3.14 | O | O |
+| IntelliJ IDEA, DataGrip | O | O |
 | VS Code, Docker Desktop | O | O |
 | Chrome, Claude 앱 | O | O |
 | 클립보드 관리 | Ditto | Maccy |

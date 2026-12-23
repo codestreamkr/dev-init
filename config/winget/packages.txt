@@ -7,6 +7,8 @@ GitHub.cli
 OpenJS.NodeJS.LTS
 Microsoft.OpenJDK.21
 Python.Python.3.14
+JetBrains.IntelliJIDEA
+JetBrains.DataGrip
 Docker.DockerDesktop
 Ditto.Ditto
 Microsoft.VisualStudioCode
