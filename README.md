@@ -12,7 +12,7 @@ Windows와 macOS 개발환경을 한 번에 설치한다.
 irm https://raw.githubusercontent.com/codestreamkr/dev-init/refs/heads/main/boot.ps1 | iex
 ```
 
-이미 설치된 프로그램은 건너뛴다. JetBrains Toolbox만 현재 사용자용으로, 나머지는 전체 사용자용으로 설치한다.
+이미 설치된 프로그램은 건너뛴다. 모두 전체 사용자용으로 설치한다.
 
 ### 최적화
 
@@ -36,7 +36,6 @@ curl -fsSL https://raw.githubusercontent.com/codestreamkr/dev-init/refs/heads/ma
 | --- | :---: | :---: |
 | Git, GitHub CLI | O | O |
 | Node.js LTS, Java 21, Python 3.14 | O | O |
-| JetBrains Toolbox | O | O |
 | VS Code, Docker Desktop | O | O |
 | Chrome, Claude 앱 | O | O |
 | 클립보드 관리 | Ditto | Maccy |
