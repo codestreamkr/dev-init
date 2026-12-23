@@ -113,9 +113,10 @@ function Invoke-WingetInstall {
         [Parameter(Mandatory = $true)]
         [string]$PackageId,
 
-        [ValidateSet("machine", "user")]
-        [string]$Scope = "machine"
+        [string[]]$Options = @()
     )
+
+    if ($Options -notcontains "--scope") { $Options = @("--scope", "machine") + $Options }
 
     $CommandName = Get-PackageCommand -PackageId $PackageId
 
@@ -124,7 +125,7 @@ function Invoke-WingetInstall {
         if ($CommandName) {
             Write-Host "[dry-run] If not listed: check command $CommandName"
         }
-        Write-Host "[dry-run] If missing: winget install --id $PackageId --exact --scope $Scope --silent"
+        Write-Host "[dry-run] If missing: winget install --id $PackageId --exact $($Options -join ' ') --silent"
         return [pscustomobject]@{ PackageId = $PackageId; Status = "DryRun"; ExitCode = 0 }
     }
 
@@ -134,10 +135,10 @@ function Invoke-WingetInstall {
         return [pscustomobject]@{ PackageId = $PackageId; Status = "Skipped"; ExitCode = 0 }
     }
 
-    $ExitCode = Invoke-WingetCommand -AllowFailure -Arguments @(
-        "install", "--id", $PackageId, "--exact", "--scope", $Scope, "--silent",
-        "--accept-package-agreements", "--accept-source-agreements"
+    $Arguments = @("install", "--id", $PackageId, "--exact") + $Options + @(
+        "--silent", "--accept-package-agreements", "--accept-source-agreements"
     )
+    $ExitCode = Invoke-WingetCommand -AllowFailure -Arguments $Arguments
 
     $Status = "Failed"
     if ($ExitCode -eq 0) {
@@ -153,12 +154,11 @@ function Invoke-WingetPackageInstall {
     )
 
     $Results = foreach ($Line in $Packages) {
-        # "<package id>" or "<package id> user"
-        $Package, $Scope = $Line -split "\s+", 2
-        if (-not $Scope) { $Scope = "machine" }
+        # "<package id> [winget install options]"
+        $Package, $Options = $Line -split "\s+"
 
         try {
-            Invoke-WingetInstall -PackageId $Package -Scope $Scope
+            Invoke-WingetInstall -PackageId $Package -Options @($Options | Where-Object { $_ })
         }
         catch {
             Write-Host "Package operation failed: $Package - $($_.Exception.Message)"

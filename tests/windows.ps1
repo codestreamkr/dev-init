@@ -80,10 +80,11 @@ Assert-Equal (Invoke-WingetInstall Example.App).Status DryRun "Dry-run"
 Assert-Equal $script:Calls.Count $Before "Dry-run command count"
 $DryRun = $false
 
-# The package list can mark packages that only offer a per-user installer.
-Invoke-WingetPackageInstall @('Example.App', 'User.App user')
+# The package list can pass extra winget options, including another scope.
+Invoke-WingetPackageInstall @('Pinned.App --version 1.0 --installer-type wix', 'Example.App', 'User.App --scope user')
+if (($script:Calls[-3] -join ' ') -notlike '*Pinned.App --exact --scope machine --version 1.0 --installer-type wix --silent*') { throw "Listed options must be passed to winget." }
 if (($script:Calls[-2] -join ' ') -notlike '*Example.App*--scope machine*') { throw "Listed packages must default to machine scope." }
-if (($script:Calls[-1] -join ' ') -notlike '*User.App --exact --scope user*') { throw "The user marker must select user scope." }
+if (($script:Calls[-1] -join ' ') -notlike '*User.App --exact --scope user --silent*') { throw "A listed scope must replace the default." }
 
 # A failure must not stop later package operations, but must fail the batch.
 $script:Checked = @()

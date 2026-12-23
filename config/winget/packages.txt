@@ -1,5 +1,5 @@
 # One winget package id per line, installed for all users (machine scope).
-# Add "user" after the id only when winget has no machine-scope installer.
+# Extra winget install options can follow the id, such as "--scope user" when there is no machine-scope installer.
 # Comments and blank lines are ignored.
 
 Git.Git
@@ -7,13 +7,14 @@ GitHub.cli
 OpenJS.NodeJS.LTS
 Microsoft.OpenJDK.21
 Python.Python.3.14
-JetBrains.Toolbox user
+JetBrains.Toolbox --scope user
 Docker.DockerDesktop
 Ditto.Ditto
 Microsoft.VisualStudioCode
 Google.Chrome
 Anthropic.Claude
-Microsoft.PowerShell
+# PowerShell 7.7 and later have no MSI. Keep the 7.6 LTS MSI, which installs for all users.
+Microsoft.PowerShell --version 7.6.11.0 --installer-type wix
 
 # Recommended packages. Uncomment only what the team uses.
 # jqlang.jq

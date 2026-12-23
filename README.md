@@ -4,7 +4,7 @@ Windows와 macOS 개발환경을 한 번에 설치한다.
 
 ## Windows
 
-PowerShell을 **관리자 권한**으로 열어 실행한다. `winget`이 필요하다.
+**Windows PowerShell**(PowerShell 7 아님)을 **관리자 권한**으로 열어 실행한다. `winget`이 필요하다.
 
 ### 설치
 
@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/codestreamkr/dev-init/refs/heads/ma
 | VS Code, Docker Desktop | O | O |
 | Chrome, Claude 앱 | O | O |
 | 클립보드 관리 | Ditto | Maccy |
-| PowerShell 7 | O | - |
+| PowerShell 7.6 LTS | O | - |
 
 목록은 아래 파일에서 수정한다. 추천 프로그램은 주석을 해제하면 설치된다.
 
