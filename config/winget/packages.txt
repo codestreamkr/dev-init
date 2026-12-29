@@ -11,6 +11,7 @@ JetBrains.IntelliJIDEA
 JetBrains.DataGrip
 Docker.DockerDesktop
 Ditto.Ditto
+Henry++.MemReduct
 Microsoft.VisualStudioCode
 Google.Chrome
 Anthropic.Claude
