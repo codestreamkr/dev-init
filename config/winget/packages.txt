@@ -13,6 +13,7 @@ Docker.DockerDesktop
 Ditto.Ditto
 Henry++.MemReduct
 Microsoft.VisualStudioCode
+Notepad++.Notepad++
 Google.Chrome
 Anthropic.Claude
 # PowerShell 7.7 and later have no MSI. Keep the 7.6 LTS MSI, which installs for all users.
